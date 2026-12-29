@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lead Intake — Lead Ops Pipeline</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-name">Lead Ops Pipeline</span>
+        <span class="brand-sub">Form → n8n → HubSpot v3 → PostgreSQL</span>
+      </a>
+      <nav class="nav">
+        <a class="nav-link active" href="/">Lead Form</a>
+        <a class="nav-link" href="/dashboard">Ops Dashboard</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Inbound Lead Qualification</h1>
+        <p class="page-desc">
+          Submit a lead to run validation, ICP scoring (0–100), segment routing, HubSpot CRM v3 Contact/Deal upsert, and PostgreSQL audit logging.
+        </p>
+      </div>
+      <div class="meta-strip" id="runtime-meta">Checking runtime...</div>
+    </div>
+
+    <div class="split-layout">
+      <section class="panel">
+        <h2 class="panel-title">Request Demo / RevOps Audit</h2>
+        <form id="lead-form" novalidate>
+          <div class="hp-field" aria-hidden="true">
+            <label for="website">Website</label>
+            <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label for="full_name">Full name *</label>
+              <input id="full_name" name="full_name" type="text" required placeholder="Elena Smirnova">
+            </div>
+
+            <div class="field">
+              <label for="email">Work email *</label>
+              <input id="email" name="email" type="email" required placeholder="elena@acme-ops.io">
+            </div>
+
+            <div class="field">
+              <label for="company">Company *</label>
+              <input id="company" name="company" type="text" required placeholder="Acme Operations">
+            </div>
+
+            <div class="field">
+              <label for="role">Role / Title</label>
+              <input id="role" name="role" type="text" placeholder="VP of Revenue Operations">
+            </div>
+
+            <div class="field">
+              <label for="company_size">Company size</label>
+              <select id="company_size" name="company_size">
+                <option value="1-20">1–20 employees</option>
+                <option value="21-50">21–50 employees</option>
+                <option value="51-200" selected>51–200 employees</option>
+                <option value="201-500">201–500 employees</option>
+                <option value="500+">500+ employees</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="monthly_leads">Monthly inbound leads</label>
+              <input id="monthly_leads" name="monthly_leads" type="number" min="0" step="10" value="650">
+            </div>
+
+            <div class="field">
+              <label for="utm_source">UTM Source</label>
+              <select id="utm_source" name="utm_source">
+                <option value="linkedin">linkedin</option>
+                <option value="google">google</option>
+                <option value="partner">partner</option>
+                <option value="webinar">webinar</option>
+                <option value="newsletter">newsletter</option>
+                <option value="direct">direct</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="utm_campaign">UTM Campaign</label>
+              <input id="utm_campaign" name="utm_campaign" type="text" value="revops-q4">
+            </div>
+
+            <div class="field field-full">
+              <label for="notes">Project context</label>
+              <textarea id="notes" name="notes" rows="3" placeholder="CRM routing rules, HubSpot sync, SLA tracking..."></textarea>
+            </div>
+          </div>
+
+          <input type="hidden" id="utm_medium" name="utm_medium" value="paid_social">
+
+          <div id="form-error" class="error-banner hidden" role="alert"></div>
+
+          <div class="form-footer">
+            <span class="form-hint">Submitting the same email again updates the existing record (idempotent upsert).</span>
+            <button type="submit" class="btn btn-primary" id="submit-btn">Run Pipeline</button>
+          </div>
+        </form>
+      </section>
+
+      <aside class="panel">
+        <h2 class="panel-title">Pipeline Execution Receipt</h2>
+        <div id="receipt-empty" class="form-hint">
+          Submit the form to inspect the computed ICP score, segment routing, HubSpot Contact &amp; Deal IDs, and end-to-end latency.
+        </div>
+        <div id="receipt-body" class="hidden">
+          <ul class="receipt-list" id="receipt-list"></ul>
+          <div style="margin-top: 16px;">
+            <a class="btn btn-secondary" href="/dashboard">Open Ops Dashboard</a>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script src="/form.js" defer></script>
+</body>
+</html>

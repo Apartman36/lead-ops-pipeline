@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ops Dashboard — Lead Ops Pipeline</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-name">Lead Ops Pipeline</span>
+        <span class="brand-sub">CRM &amp; Marketing Operations Analytics</span>
+      </a>
+      <nav class="nav">
+        <a class="nav-link" href="/">Lead Form</a>
+        <a class="nav-link active" href="/dashboard">Ops Dashboard</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Lead Operations Dashboard</h1>
+        <p class="page-desc">
+          Live funnel volume, ICP qualification quality, UTM attribution, HubSpot sync rate, and per-lead pipeline audit trail.
+        </p>
+      </div>
+      <div class="header-actions">
+        <span class="meta-strip" id="dash-meta">Loading...</span>
+        <button class="btn btn-primary" id="simulate-btn" type="button">Simulate Incoming Lead</button>
+        <button class="btn btn-secondary" id="refresh-btn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <section class="kpi-grid" aria-label="Key metrics">
+      <div class="kpi">
+        <div class="kpi-label">Total Leads</div>
+        <div class="kpi-value" id="kpi-total">—</div>
+        <div class="kpi-sub" id="kpi-split">Hot / Warm / Nurture</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Hot Leads</div>
+        <div class="kpi-value" id="kpi-hot">—</div>
+        <div class="kpi-sub">ICP score ≥ 75</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Avg ICP Score</div>
+        <div class="kpi-value" id="kpi-score">—</div>
+        <div class="kpi-sub">Scale 0–100</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">HubSpot Sync Rate</div>
+        <div class="kpi-value" id="kpi-sync">—</div>
+        <div class="kpi-sub" id="kpi-mode">mode: —</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">Avg Latency</div>
+        <div class="kpi-value" id="kpi-latency">—</div>
+        <div class="kpi-sub">Form → CRM → DB</div>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="panel">
+        <h2 class="panel-title">14-Day Lead Volume</h2>
+        <div class="chart-wrap" id="trend-chart"></div>
+      </div>
+      <div class="panel">
+        <h2 class="panel-title">UTM Source &amp; Segment Mix</h2>
+        <div class="bar-list" id="utm-bars"></div>
+        <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+          <div class="bar-list" id="segment-bars"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="events-header">
+        <h2 class="panel-title" style="margin: 0;">Recent Leads</h2>
+        <span class="form-hint">Click any row to inspect its pipeline audit events</span>
+      </div>
+
+      <div class="toolbar">
+        <label class="hp-field" for="filter-search">Search leads</label>
+        <input type="search" id="filter-search" aria-label="Search leads by name, company, or email" placeholder="Search name, company, email...">
+        <select id="filter-segment">
+          <option value="">All segments</option>
+          <option value="Enterprise">Enterprise</option>
+          <option value="Mid-Market">Mid-Market</option>
+          <option value="SMB">SMB</option>
+        </select>
+        <select id="filter-priority">
+          <option value="">All priorities</option>
+          <option value="Hot">Hot</option>
+          <option value="Warm">Warm</option>
+          <option value="Nurture">Nurture</option>
+        </select>
+        <select id="filter-utm">
+          <option value="">All UTM sources</option>
+          <option value="linkedin">linkedin</option>
+          <option value="google">google</option>
+          <option value="partner">partner</option>
+          <option value="webinar">webinar</option>
+          <option value="newsletter">newsletter</option>
+          <option value="direct">direct</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Lead</th>
+              <th>Company</th>
+              <th>ICP</th>
+              <th>Priority</th>
+              <th>Segment</th>
+              <th>UTM</th>
+              <th>HubSpot Contact / Deal</th>
+              <th>Sync</th>
+            </tr>
+          </thead>
+          <tbody id="leads-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="events-drawer" class="events-panel hidden">
+        <div class="events-header">
+          <h3 class="panel-title" style="margin: 0;" id="events-title">Audit Trail</h3>
+          <button class="btn btn-secondary" type="button" id="close-events-btn">Close</button>
+        </div>
+        <div id="events-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/dashboard.js" defer></script>
+</body>
+</html>

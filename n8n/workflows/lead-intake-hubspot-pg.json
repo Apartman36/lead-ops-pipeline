@@ -1,0 +1,217 @@
+{
+  "name": "Lead Intake -> ICP Score -> HubSpot CRM v3 -> PostgreSQL",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-intake",
+      "name": "Webhook Intake",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 320],
+      "webhookId": "lead-intake-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json.body || $input.first().json;\nconst freeDomains = new Set(['gmail.com','yahoo.com','hotmail.com','outlook.com','mail.ru','yandex.ru','icloud.com']);\n\nconst full_name = String(input.full_name || '').trim();\nconst email = String(input.email || '').trim().toLowerCase();\nconst company = String(input.company || '').trim();\nconst role = String(input.role || '').trim();\nconst company_size = ['1-20','21-50','51-200','201-500','500+'].includes(input.company_size) ? input.company_size : '1-20';\nconst monthly_leads = Math.max(0, parseInt(input.monthly_leads || 0, 10) || 0);\nconst utm_source = String(input.utm_source || 'direct').trim() || 'direct';\nconst utm_medium = String(input.utm_medium || 'none').trim() || 'none';\nconst utm_campaign = String(input.utm_campaign || 'organic').trim() || 'organic';\nconst notes = String(input.notes || '').trim();\nconst honeypot = String(input.website || '').trim();\n\nconst emailValid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\nif (honeypot || !full_name || !company || !emailValid) {\n  return [{ json: { valid: false, error: 'Validation failed: full_name, company, and valid email are required.' } }];\n}\n\nconst email_domain = email.split('@')[1];\nconst sizeScore = { '1-20': 10, '21-50': 20, '51-200': 30, '201-500': 40, '500+': 45 }[company_size] || 10;\nconst roleScore = /c[ -]?level|\\b(?:vp|head|director|founder|chief|ceo|cto|cfo|coo|cmo|cro)\\b/i.test(role) ? 25 : /manager|lead/i.test(role) ? 15 : 8;\nconst volumeScore = monthly_leads >= 2000 ? 20 : monthly_leads >= 500 ? 15 : monthly_leads >= 100 ? 10 : 5;\nconst domainBonus = !freeDomains.has(email_domain) ? 10 : 0;\nconst icp_score = Math.min(100, sizeScore + roleScore + volumeScore + domainBonus);\n\nconst segment = ['500+', '201-500'].includes(company_size) ? 'Enterprise' : company_size === '51-200' ? 'Mid-Market' : 'SMB';\nconst priority = icp_score >= 75 ? 'Hot' : icp_score >= 50 ? 'Warm' : 'Nurture';\nconst routing_owner = segment === 'Enterprise' ? 'AE Enterprise Team' : segment === 'Mid-Market' ? 'AE Mid-Market Team' : 'SDR Inbound Queue';\n\nconst parts = full_name.split(/\\s+/);\nconst firstname = parts.shift() || full_name;\nconst lastname = parts.join(' ');\n\nreturn [{ json: {\n  valid: true,\n  full_name, firstname, lastname, email, email_domain, company, role,\n  company_size, monthly_leads, utm_source, utm_medium, utm_campaign, notes,\n  icp_score, segment, priority, routing_owner\n} }];"
+      },
+      "id": "node-validate-score",
+      "name": "Validate & Score Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.valid }}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "node-if-valid",
+      "name": "Is Valid Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [720, 320]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/contacts",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HUBSPOT_ACCESS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { email: $json.email, firstname: $json.firstname, lastname: $json.lastname, company: $json.company, jobtitle: $json.role } }) }}",
+        "options": {}
+      },
+      "id": "node-hubspot-contact",
+      "name": "HubSpot Create Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [980, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/deals",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HUBSPOT_ACCESS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { dealname: $('Validate & Score Lead').item.json.company + ' — Inbound', pipeline: $env.HUBSPOT_DEAL_PIPELINE || 'default', dealstage: $env.HUBSPOT_DEAL_STAGE || 'appointmentscheduled', description: 'ICP ' + $('Validate & Score Lead').item.json.icp_score + '; ' + $('Validate & Score Lead').item.json.segment + '; ' + $('Validate & Score Lead').item.json.routing_owner } }) }}",
+        "options": {}
+      },
+      "id": "node-hubspot-deal",
+      "name": "HubSpot Create Deal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [1220, 220]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO leads (\n  email, email_domain, full_name, company, role, company_size, monthly_leads,\n  utm_source, utm_medium, utm_campaign, notes,\n  icp_score, segment, priority, routing_owner,\n  hubspot_contact_id, hubspot_deal_id, hubspot_mode, sync_status, updated_at\n) VALUES (\n  $1, $2, $3, $4, $5, $6, $7,\n  $8, $9, $10, $11,\n  $12, $13, $14, $15,\n  $16, $17, 'live', $18, NOW()\n)\nON CONFLICT (email) DO UPDATE SET\n  full_name = EXCLUDED.full_name,\n  company = EXCLUDED.company,\n  role = EXCLUDED.role,\n  company_size = EXCLUDED.company_size,\n  monthly_leads = EXCLUDED.monthly_leads,\n  icp_score = EXCLUDED.icp_score,\n  segment = EXCLUDED.segment,\n  priority = EXCLUDED.priority,\n  routing_owner = EXCLUDED.routing_owner,\n  hubspot_contact_id = COALESCE(EXCLUDED.hubspot_contact_id, leads.hubspot_contact_id),\n  hubspot_deal_id = COALESCE(EXCLUDED.hubspot_deal_id, leads.hubspot_deal_id),\n  sync_status = EXCLUDED.sync_status,\n  updated_at = NOW()\nRETURNING id, email, icp_score, segment, priority, routing_owner, hubspot_contact_id, hubspot_deal_id, sync_status;",
+        "options": {
+          "queryReplacement": "={{ [\n  $('Validate & Score Lead').item.json.email,\n  $('Validate & Score Lead').item.json.email_domain,\n  $('Validate & Score Lead').item.json.full_name,\n  $('Validate & Score Lead').item.json.company,\n  $('Validate & Score Lead').item.json.role,\n  $('Validate & Score Lead').item.json.company_size,\n  $('Validate & Score Lead').item.json.monthly_leads,\n  $('Validate & Score Lead').item.json.utm_source,\n  $('Validate & Score Lead').item.json.utm_medium,\n  $('Validate & Score Lead').item.json.utm_campaign,\n  $('Validate & Score Lead').item.json.notes,\n  $('Validate & Score Lead').item.json.icp_score,\n  $('Validate & Score Lead').item.json.segment,\n  $('Validate & Score Lead').item.json.priority,\n  $('Validate & Score Lead').item.json.routing_owner,\n  $('HubSpot Create Contact').item.json.id || null,\n  $('HubSpot Create Deal').item.json.id || null,\n  $('HubSpot Create Contact').item.json.id ? 'synced' : 'failed'\n] }}"
+        }
+      },
+      "id": "node-pg-upsert-lead",
+      "name": "Postgres Upsert Lead",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1460, 220],
+      "credentials": {
+        "postgres": {
+          "id": "leadops-postgres",
+          "name": "LeadOps Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO pipeline_events (lead_id, event_type, status, payload, duration_ms)\nVALUES ($1, 'n8n_workflow_completed', $2, $3::jsonb, 120);",
+        "options": {
+          "queryReplacement": "={{ [\n  $json.id,\n  $json.sync_status === 'synced' ? 'success' : 'error',\n  JSON.stringify({ source: 'n8n', hubspot_contact_id: $json.hubspot_contact_id, hubspot_deal_id: $json.hubspot_deal_id })\n] }}"
+        }
+      },
+      "id": "node-pg-log-event",
+      "name": "Postgres Log Event",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [1700, 220],
+      "credentials": {
+        "postgres": {
+          "id": "leadops-postgres",
+          "name": "LeadOps Postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ok', lead: $('Postgres Upsert Lead').item.json }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-respond-ok",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1940, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'error', message: $json.error }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "node-respond-error",
+      "name": "Respond Validation Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [980, 440]
+    }
+  ],
+  "connections": {
+    "Webhook Intake": {
+      "main": [
+        [{ "node": "Validate & Score Lead", "type": "main", "index": 0 }]
+      ]
+    },
+    "Validate & Score Lead": {
+      "main": [
+        [{ "node": "Is Valid Lead?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Is Valid Lead?": {
+      "main": [
+        [{ "node": "HubSpot Create Contact", "type": "main", "index": 0 }],
+        [{ "node": "Respond Validation Error", "type": "main", "index": 0 }]
+      ]
+    },
+    "HubSpot Create Contact": {
+      "main": [
+        [{ "node": "HubSpot Create Deal", "type": "main", "index": 0 }]
+      ]
+    },
+    "HubSpot Create Deal": {
+      "main": [
+        [{ "node": "Postgres Upsert Lead", "type": "main", "index": 0 }]
+      ]
+    },
+    "Postgres Upsert Lead": {
+      "main": [
+        [{ "node": "Postgres Log Event", "type": "main", "index": 0 }]
+      ]
+    },
+    "Postgres Log Event": {
+      "main": [
+        [{ "node": "Respond Success", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
